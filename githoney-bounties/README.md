@@ -39,6 +39,12 @@ A bounty moves `create_bounty → (add_bounty_rewards) → assign_bounty → mer
 
 (Deploying and managing the settings UTxO lives in the [`githoney-setup`](../githoney-setup/) protocol.)
 
+`assign_bounty` is the protocol's documented operation:
+[`invoke-args/assign_bounty.json`](invoke-args/assign_bounty.json) is the argument shape used on preprod.
+Its values are a past snapshot: when you run it, bind the bounty UTxO reference, `initial_funds`, the validity window and the contributor's address and keys to current chain state, and pick a bounty that is not merged, names no contributor, holds ADA only in its datum's `initial_value`, and whose deadline (POSIX milliseconds) is later than the POSIX time of the `until` slot.
+
+The consumption skill for AI assistants, [`SKILL.md`](SKILL.md), ships in the published artifact as its skill layer.
+
 ## Important considerations
 
 - **Settings is read, never spent, by bounty transactions.** Every bounty tx takes the settings UTxO as a read-only `reference` input (`contract`, `datum_is: SettingsDatum`), located via the network-level `settings_ref` from the active profile. The `create_bounty_*` transactions read the fee schedule (`contract.bounty_creation_fee` / `contract.bounty_reward_fee`) directly from its datum, so the fees are never duplicated into this protocol's profile.
@@ -84,7 +90,7 @@ Beyond the `env` values above, these per-call parameters must be prepared off-ch
 |---|---|
 | `bounty_ref: UtxoRef` | The bounty UTxO being assigned. |
 | `contributor_payment_credential`, `contributor_stake_credential: Bytes` | Credentials of the contributor/reporter, written into the datum. |
-| `min_ada`, `initial_funds: Int` | The min-ADA top-up and the updated `initial_value` lovelace entry. |
+| `min_ada`, `initial_funds: Int` | The min-ADA top-up, and the datum's `initial_value` lovelace entry copied unchanged. |
 | `since`, `until: Int` | Validity window. |
 
 ### `merge_bounty` / `claim_bounty`
@@ -92,7 +98,7 @@ Beyond the `env` values above, these per-call parameters must be prepared off-ch
 | Parameter | Source |
 |---|---|
 | `bounty_ref: UtxoRef` | The bounty UTxO. |
-| `githoney_fee`, `script_fee`, `min_ada`, `initial_funds: Int` (merge) | The GitHoney reward-fee cut, returned min-ADA, and updated `initial_value`. |
+| `githoney_fee`, `script_fee`, `min_ada`, `initial_funds: Int` (merge) | The GitHoney reward-fee cut, returned min-ADA, and the datum's `initial_value` lovelace entry copied unchanged. |
 | `bounty_id: Bytes` (claim) | Name of the bounty NFT to burn. |
 | `reward_policy_id`, `reward_asset_name: Bytes` (merge) | The reward asset the GitHoney fee is taken from. |
 
