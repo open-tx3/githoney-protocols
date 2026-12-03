@@ -117,8 +117,10 @@ You prepare an unsigned transaction. Nothing is signed or submitted.
 - **Token amounts are base units**: `reward_amount` of a token reward and
   `refundings_amount` of a token refund count the token's smallest unit.
   Display units divide it by 10 to the power of the token's decimals `d`,
-  and a display amount `x` is `x` × 10^`d` base units. Read the decimals
-  from the token's registered metadata. When they are not confirmed, show
+  and a display amount `x` is `x` × 10^`d` base units. A display amount has
+  at most `d` decimal places; when the user gives more, ask which amount
+  they mean. Read the decimals from the token's registered metadata. When
+  they are not confirmed, show
   a base-unit amount as is and say the display amount is unconfirmed, and
   ask the user for an amount they want to pay in base units rather than
   converting one.
@@ -227,11 +229,16 @@ user and prepare the addition only when they still want it:
 - A non-ADA asset means this protocol cannot merge the bounty:
   `merge_bounty` takes GitHoney's fee from one asset only and stops for a
   bounty holding any token besides the NFT. The contributor then cannot be
-  paid here; the bounty can only be closed.
+  paid here; the bounty can only be closed, and only while its extra value
+  is one asset from one sponsor.
 - When the bounty already holds extra value (more than its `initial_value`,
-  the NFT and, when assigned, the 3 ADA deposit), a sponsored close refunds it only if all of it
-  is one asset from one sponsor. Unless the user is that sponsor and adds
-  the same asset, no sponsored close can refund either addition.
+  the NFT and, when assigned, the 3 ADA deposit), a sponsored close refunds
+  it only if all of it is one asset from one sponsor. Unless the user is
+  that sponsor and adds the same asset, nothing here refunds either
+  addition, and this skill prepares no close for the bounty (Before you
+  start, step 3). Unless it is merged before its deadline, the maintainer's
+  reward and any deposit stay in it until GitHoney's operator settles it
+  outside this skill.
 
 The datum does not record the addition: only a sponsored close sends it
 back, so the user's own address is the one to give GitHoney's operator if
@@ -245,7 +252,11 @@ contributor, less GitHoney's reward fee.
 - `Vault`: the bounty UTxO's address.
 - `bounty_ref`: the bounty's current UTxO (dependency `bounty-state`). Its
   datum must name no contributor, must not be merged, and its
-  `initial_value` must hold ADA only.
+  `initial_value` must hold ADA only. When its value holds any token
+  besides the bounty NFT (one a sponsor added), tell the user before
+  preparing that `merge_bounty` cannot run for it here, so the contributor
+  cannot be paid its reward through this protocol, only refunded the 3 ADA
+  deposit at a close. Prepare the assignment only when they still want it.
 - `contributor_payment_credential` and `contributor_stake_credential`: the
   payment and staking key hashes of the user's address. Derive them.
 - `min_ada`: the deposit, `3000000`; the bounty grows by exactly this.
@@ -362,10 +373,12 @@ less `initial_value`, the NFT and the 3 ADA deposit.
 ## External dependencies
 
 - `wallet-address`: you cannot see the user's wallet. The user copies their
-  base address from the wallet's receive screen. When they cannot give it,
-  say: "I can't see your wallet, so I need your receiving address on this
-  network, with its staking part, to prepare this. You can copy it from your
-  wallet's receive screen."
+  address from the wallet's receive screen. When they cannot give it, say:
+  "I can't see your wallet, so I need your receiving address on this
+  network to prepare this. You can copy it from your wallet's receive
+  screen." When the user is the maintainer creating a bounty or the
+  contributor assigning themselves or claiming, ask for the address with
+  its staking part (Before you start, step 7).
 - `vault-address`: read the address of any bounty UTxO of the deployment on
   a chain explorer, or of the bounty being spent. When it cannot be read,
   say: "I can't read the GitHoney validator's address for this deployment,
@@ -438,7 +451,9 @@ their wallet.
   bounty whose `initial_value` holds a token, or `merge_bounty` for a bounty
   whose value holds any token besides the bounty NFT.
 - Do not prepare `add_bounty_rewards` before telling the user when their
-  addition blocks the merge or a sponsored refund.
+  addition blocks the merge or a sponsored refund, or an assign of a bounty
+  holding a token besides its NFT before telling the user it cannot be
+  merged here.
 - Do not prepare `merge_bounty` or a close for anyone but GitHoney's
   operator, or `claim_bounty` for anyone but the bounty's contributor.
 - Do not guess a sponsor, maintainer or contributor address. Build a
