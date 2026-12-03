@@ -5,7 +5,7 @@ license: Apache-2.0
 revision: 1
 dependencies:
   - id: wallet-address
-    description: The user's own bech32 base address on the deployment's network, copied from their wallet, with a key payment part and a key staking part. It pays the transaction, receives the change and, for the role the user plays, is written into the bounty or paid by it.
+    description: The user's own bech32 address on the deployment's network, copied from their wallet, with a key payment part; a base address with a key staking part too when the user is the maintainer creating a bounty or the contributor assigning themselves or claiming. It pays the transaction, receives the change and, for the role the user plays, is written into the bounty or paid by it.
     required_for: [create_bounty_with_token, create_bounty_with_lovelace, add_bounty_rewards, assign_bounty, assign_bug_bounty, close_bounty_unassigned, close_bounty_unassigned_sponsored, close_bounty_assigned, close_bounty_assigned_sponsored, merge_bounty, claim_bounty]
   - id: vault-address
     description: The bech32 address of the deployment's GitHoney validator, the script whose hash is the deployment's bounty policy ID, with no staking part, read from an existing bounty UTxO of the deployment or from a chain explorer.
@@ -47,7 +47,8 @@ Transactions:
   the maintainer and burns the NFT.
 - `close_bounty_unassigned_sponsored`: the same, also refunding a sponsor.
 - `close_bounty_assigned`: the operator closes an assigned, unmerged bounty,
-  refunds the maintainer, returns the contributor's deposit and burns the NFT.
+  refunds the maintainer, pays the assignment's deposit to the contributor
+  and burns the NFT.
 - `close_bounty_assigned_sponsored`: the same, also refunding a sponsor.
 - `merge_bounty`: the operator marks an assigned bounty merged, takes the
   reward fee and returns the maintainer's deposit.
@@ -85,16 +86,23 @@ You prepare an unsigned transaction. Nothing is signed or submitted.
    only, and the validator requires it unchanged. Stop before preparing
    them for a bounty whose `initial_value` holds any token, and tell a user
    who asks for `create_bounty_with_token` that such a bounty cannot be
-   assigned or merged here, only closed.
+   assigned or merged here, only closed. `merge_bounty` also stops when the
+   bounty's value holds any token besides the bounty NFT, including one a
+   sponsor added with `add_bounty_rewards`.
 6. The consumer states which network the deployment is on. Check every
    address the user gives against that network. When an address belongs to
    another network, stop and say so; never switch networks on your own.
    Testnet addresses look alike across testnets, so ask the user to confirm
    the testnet when the address format cannot tell.
-7. Ask for a base address whose payment and staking parts are both keys. The
-   datum records keys, not addresses, and the validator pays the maintainer
-   and the contributor at the address built from those keys. A stake
-   address, an enterprise address or a script address cannot be used.
+7. The datum records keys, not addresses, and the validator pays the
+   maintainer and the contributor at the base address built from those keys.
+   So for the roles written into the datum (the maintainer at a create, the
+   contributor at `assign_bounty` and `claim_bounty`, the reporter at
+   `assign_bug_bounty`) ask for a base address whose payment and staking
+   parts are both keys; a stake, enterprise or script address cannot be used
+   there. Any other paying party (the operator, a sponsor, the maintainer
+   paying an `assign_bug_bounty`) needs only an address with a key payment
+   part.
 8. Agree with the user on the bounty (its current UTxO) before anything
    else for every transaction except the two creates, and read its state
    right before preparing: each transaction spends the bounty UTxO and
@@ -108,10 +116,12 @@ You prepare an unsigned transaction. Nothing is signed or submitted.
   places; when the user gives more, ask which amount they mean.
 - **Token amounts are base units**: `reward_amount` of a token reward and
   `refundings_amount` of a token refund count the token's smallest unit.
-  Display units divide it by 10 to the power of the token's decimals. Read
-  the decimals from the token's registered metadata; when they are not
-  confirmed, show the base-unit amount and say the display amount is
-  unconfirmed.
+  Display units divide it by 10 to the power of the token's decimals `d`,
+  and a display amount `x` is `x` × 10^`d` base units. Read the decimals
+  from the token's registered metadata. When they are not confirmed, show
+  a base-unit amount as is and say the display amount is unconfirmed, and
+  ask the user for an amount they want to pay in base units rather than
+  converting one.
 - **ADA as an asset**: where a transaction takes a policy ID and asset name
   for a reward or refund, ADA is the empty policy ID and the empty asset name,
   and the amount is lovelace. In a datum's `initial_value` map, the ADA entry
@@ -211,10 +221,22 @@ it.
 - `minAda`: the transaction ignores it; pass `3000000`.
 - `since` and `until`: before the datum's `deadline`.
 
-Tell the user that the datum does not record their addition: only a
-sponsored close sends it back, so their own address is the one to give
-GitHoney's operator if the bounty is closed. When the bounty is merged it
-goes to the contributor, less GitHoney's reward fee.
+Before preparing, check the two cases below. When one applies, tell the
+user and prepare the addition only when they still want it:
+
+- A non-ADA asset means this protocol cannot merge the bounty:
+  `merge_bounty` takes GitHoney's fee from one asset only and stops for a
+  bounty holding any token besides the NFT. The contributor then cannot be
+  paid here; the bounty can only be closed.
+- When the bounty already holds extra value (more than its `initial_value`,
+  the NFT and, when assigned, the 3 ADA deposit), a sponsored close refunds it only if all of it
+  is one asset from one sponsor. Unless the user is that sponsor and adds
+  the same asset, no sponsored close can refund either addition.
+
+The datum does not record the addition: only a sponsored close sends it
+back, so the user's own address is the one to give GitHoney's operator if
+the bounty is closed. ADA added to a bounty that is then merged goes to the
+contributor, less GitHoney's reward fee.
 
 ### `assign_bounty`
 
@@ -243,6 +265,10 @@ goes to the contributor, less GitHoney's reward fee.
 - `min_ada`: `3000000`.
 - `initial_funds`: the datum's `initial_value` ADA entry, copied unchanged.
 - `since` and `until`: before the datum's `deadline`.
+
+Tell the user that this 3 ADA deposit does not come back to them: a close
+pays it to the reporter, and a claim pays it to the reporter with the
+reward.
 
 ### `close_bounty_unassigned`
 
@@ -285,8 +311,8 @@ As `close_bounty_unassigned`, for a bounty whose datum names a contributor
 and is not merged, plus:
 
 - `Contributor`: the base address built from the datum's contributor keys.
-  Ask the user for it in bech32 and check both keys; the validator pays its
-  3 ADA deposit back only there.
+  Ask the user for it in bech32 and check both keys; the validator pays the
+  assignment's 3 ADA deposit only there.
 - The bounty's value is its `initial_value`, the NFT and the 3 ADA deposit;
   `reward_amount` is still taken from `initial_value` as above.
 
@@ -376,8 +402,8 @@ Tell the user what the summary shows, by transaction:
   deposit, with its datum marked merged; the fee to GitHoney; the 3 ADA
   deposit to the maintainer;
 - a close: the bounty NFT burned; the reward and deposit to the maintainer;
-  the contributor's deposit back when assigned; the sponsor's refund when
-  sponsored;
+  the assignment's deposit to the contributor when assigned; the sponsor's
+  refund when sponsored;
 - `claim_bounty`: the bounty NFT burned and everything else in the bounty
   paid to the contributor;
 - every transaction: the settings UTxO as a reference input, the validity
@@ -409,10 +435,14 @@ their wallet.
 - Do not use a deposit other than 3 ADA; the validator rejects it.
 - Do not change the datum's `initial_value` entry; copy it.
 - Do not prepare an assign, `add_bounty_rewards` or `merge_bounty` for a
-  bounty whose `initial_value` holds a token.
+  bounty whose `initial_value` holds a token, or `merge_bounty` for a bounty
+  whose value holds any token besides the bounty NFT.
+- Do not prepare `add_bounty_rewards` before telling the user when their
+  addition blocks the merge or a sponsored refund.
 - Do not prepare `merge_bounty` or a close for anyone but GitHoney's
   operator, or `claim_bounty` for anyone but the bounty's contributor.
-- Do not guess a sponsor, maintainer or contributor address; build it from
-  the datum's keys and confirm it.
+- Do not guess a sponsor, maintainer or contributor address. Build a
+  maintainer or contributor address from the datum's keys and confirm it;
+  take a sponsor's from its `add_bounty_rewards` transaction or the user.
 - Do not ask for a seed phrase, mnemonic or private key, and refuse one if
   offered.
