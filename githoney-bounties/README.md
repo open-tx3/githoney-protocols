@@ -39,6 +39,11 @@ A bounty moves `create_bounty → (add_bounty_rewards) → assign_bounty → mer
 
 (Deploying and managing the settings UTxO lives in the [`githoney-setup`](../githoney-setup/) protocol.)
 
+`assign_bounty` is the protocol's documented operation:
+[`invoke-args/assign_bounty.json`](invoke-args/assign_bounty.json) is the argument shape used on preprod.
+
+The consumption skill for AI assistants, [`SKILL.md`](SKILL.md), ships in the published artifact as its skill layer.
+
 ## Important considerations
 
 - **Settings is read, never spent, by bounty transactions.** Every bounty tx takes the settings UTxO as a read-only `reference` input (`contract`, `datum_is: SettingsDatum`), located via the network-level `settings_ref` from the active profile. The `create_bounty_*` transactions read the fee schedule (`contract.bounty_creation_fee` / `contract.bounty_reward_fee`) directly from its datum, so the fees are never duplicated into this protocol's profile.
