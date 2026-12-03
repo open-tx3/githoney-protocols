@@ -41,7 +41,7 @@ A bounty moves `create_bounty → (add_bounty_rewards) → assign_bounty → mer
 
 `assign_bounty` is the protocol's documented operation:
 [`invoke-args/assign_bounty.json`](invoke-args/assign_bounty.json) is the argument shape used on preprod.
-Its values are a past snapshot: when you run it, bind the bounty UTxO reference, `initial_funds`, the validity window and the contributor's address and keys to current chain state, and pick a bounty that is not merged, names no contributor, and whose deadline (POSIX milliseconds) is later than the POSIX time of the `until` slot.
+Its values are a past snapshot: when you run it, bind the bounty UTxO reference, `initial_funds`, the validity window and the contributor's address and keys to current chain state, and pick a bounty that is not merged, names no contributor, holds ADA only in its datum's `initial_value`, and whose deadline (POSIX milliseconds) is later than the POSIX time of the `until` slot.
 
 The consumption skill for AI assistants, [`SKILL.md`](SKILL.md), ships in the published artifact as its skill layer.
 
