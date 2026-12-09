@@ -19,6 +19,9 @@ dependencies:
   - id: registry-utxos
     description: The UTxOs at the badge validator's script hash, with the asset names each holds, read from a chain explorer, to check that no badge of the same name exists before a mint.
     required_for: [mint_badge]
+  - id: pending-mint-utxo
+    description: Whether a badge minting policy made from one of the user's own UTxOs is still waiting to mint, and if so which UTxO, as txhash#index, asked of the user; GitHoney's operator knows the badge policies it has made.
+    required_for: [update_badge, pay_badges_to, collect_badge_utxos]
   - id: funding-utxo
     description: The current value of the UTxO the operator names as utxo_ref, and whether it is unspent, read from the operator's wallet or a chain explorer.
     required_for: [mint_badge]
@@ -104,6 +107,11 @@ You prepare an unsigned transaction. Nothing is signed or submitted.
      script hash (step 4), the policy is the badge validator itself. It
      accepts only spends and rejects every mint. Stop and say this
      deployment cannot mint badges.
+   - When you could not compute that hash and use an address from the
+     operator's records, its hash is unchecked, so also compare
+     `badge_policy_script` and its version with `badges_script` and its
+     version, byte for byte. When both are equal, the policy is the badge
+     validator: stop the same way.
    - GitHoney's badge minting policy is one-shot: it is made from one UTxO
      and a nonce, and accepts a mint only in a transaction that spends that
      UTxO. With such a policy, `utxo_ref` must be that UTxO, and once it is
@@ -114,10 +122,20 @@ You prepare an unsigned transaction. Nothing is signed or submitted.
      transaction that spends it other than the mint itself, and tell the
      operator not to send anything from that wallet before the mint: a
      wallet picks its own inputs and may spend it.
-6. Prepare `pay_badges_to` only when the user's own wallet holds the badge
+6. Before preparing `update_badge`, `collect_badge_utxos` or
+   `pay_badges_to`, ask the user whether a badge minting policy made from
+   one of their wallet's UTxOs is still waiting to mint (dependency
+   `pending-mint-utxo`). These transactions take their inputs and
+   collateral from the user's wallet by address alone, so they may pick
+   that UTxO, and once it is spent the policy can never mint (step 5). When
+   one is waiting, prepare nothing from that wallet until that badge is
+   minted, and say: "A badge policy is waiting to mint from a UTxO in this
+   wallet, and this transaction could spend that UTxO, after which the
+   policy could never mint. Mint that badge first, then ask me again."
+7. Prepare `pay_badges_to` only when the user's own wallet holds the badge
    token (dependency `badge-token`). The badge-token wallet is the sender;
    nobody else can send its tokens.
-7. Check that the user's wallet holds separate UTxOs for each role the
+8. Check that the user's wallet holds separate UTxOs for each role the
    transaction gives them (dependency `wallet-utxos`). The resolver never
    uses one UTxO for two roles, so a wallet holding a single UTxO cannot
    pay both the inputs and the collateral:
@@ -140,19 +158,17 @@ You prepare an unsigned transaction. Nothing is signed or submitted.
      ask me again."
    - For the other transactions, say: "Your wallet needs separate UTxOs for
      this transaction: <what is missing>. Send some ADA from your wallet to
-     your own address to split it, then ask me again." When the operator's
-     wallet also holds the UTxO a badge policy waiting to mint was made
-     from, ask instead for the missing ADA to be sent in from another
-     wallet or account, and nothing to be sent from this one.
-8. The consumer states which network the deployment is on. Check every
+     your own address to split it, then ask me again." Step 6 has already
+     ruled out a badge policy waiting to mint from this wallet.
+9. The consumer states which network the deployment is on. Check every
    address the user gives against that network. When an address belongs to
    another network, stop and say so; never switch networks on your own.
    Testnet addresses look alike across testnets, so ask the user to confirm
    the testnet when the address format cannot tell.
-9. For `update_badge` and `collect_badge_utxos`, agree with the user on the
-   UTxO to spend before anything else, and read its state right before
-   preparing: the transaction spends it, and a badge's reference NFT moves
-   to a new UTxO at every update.
+10. For `update_badge` and `collect_badge_utxos`, agree with the user on
+    the UTxO to spend before anything else, and read its state right before
+    preparing: the transaction spends it, and a badge's reference NFT moves
+    to a new UTxO at every update.
 
 ## Units
 
@@ -164,7 +180,7 @@ You prepare an unsigned transaction. Nothing is signed or submitted.
 - **Collateral**: GitHoney's operator wallet must hold an ADA-only UTxO of
   at least 20 ADA (`20000000` lovelace) for `mint_badge` and `update_badge`,
   and of at least 5 ADA (`5000000` lovelace) for `collect_badge_utxos`,
-  apart from the UTxOs the transaction spends (Before you start, step 7).
+  apart from the UTxOs the transaction spends (Before you start, step 8).
   The resolver uses it as collateral; it is lost only if a script rejects
   the transaction on submission. `pay_badges_to` runs no script and needs
   none.
@@ -264,8 +280,8 @@ the transaction. Prepare it only when:
 - each new value is no longer, in bytes, than the value it replaces; a
   longer value in one field is not balanced by a shorter one in another,
   because the encoding of a value grows a byte at certain lengths;
-- the new `m_version` is no larger than the current one, or both are 23 or
-  less.
+- the new `m_version` is between 0 and 23, or between 0 and the current
+  one.
 
 When the operator wants a longer value, tell them this transaction cannot
 fund it.
@@ -298,7 +314,7 @@ submission whose result is unclear.
 
 The change output returns the remaining tokens and ADA together as one
 UTxO. Tell the user that the next award again needs a separate UTxO of at
-least 3 ADA (Before you start, step 7).
+least 3 ADA (Before you start, step 8).
 
 ### `collect_badge_utxos`
 
@@ -349,6 +365,12 @@ still want it.
   by its name, so a second one would be mixed up with the first. Do you
   still want me to prepare this mint?" Prepare it only when the operator
   says yes.
+- `pending-mint-utxo`: ask the user. When they cannot say, say: "I need to
+  know whether a badge policy is waiting to mint from a UTxO in your
+  wallet. This transaction picks its inputs from your wallet and could
+  spend that UTxO, after which the policy could never mint. Tell me that
+  none is waiting, or which UTxO it is." Prepare it only when they say none
+  is waiting.
 - `funding-utxo`: read the UTxO the operator names from their wallet or a
   chain explorer. When it cannot be read, say: "I can't read the UTxO you
   named, so I can't check that it is unspent and holds about 5 ADA
@@ -382,18 +404,28 @@ Tell the user what the summary shows, by transaction:
   with the badge datum at the badge validator; the tokens at the
   badge-token wallet; the change to the operator.
 - `update_badge`: the badge UTxO spent and recreated at the badge validator
-  with the same value and the new datum; the settings UTxO as a reference
-  input; the operator as a required signer.
-- `pay_badges_to`: one badge token and its minimum ADA to the recipient; the
-  rest back to the badge-token wallet.
-- `collect_badge_utxos`: the collected UTxO's value paid to the operator;
-  the settings UTxO as a reference input; the operator as a required signer.
+  with the same value and the new datum; the operator's UTxO spent for the
+  fee and its collateral; the settings UTxO as a reference input; the
+  operator as a required signer.
+- `pay_badges_to`: the badge-token wallet's two spent UTxOs; one badge token
+  and its minimum ADA to the recipient; the rest back to the badge-token
+  wallet.
+- `collect_badge_utxos`: the collected UTxO and the operator's UTxO spent
+  for the fee, and its collateral; their value paid to the operator; the
+  settings UTxO as a reference input; the operator as a required signer.
 
 Check the summary before you report it: the reference NFT of a `mint_badge`
 and the recreated badge of an `update_badge` must go to the badge
 validator's address you worked out, and when a `mint_badge`'s minted policy
-ID equals the badge validator's script hash, tell the user not to sign, for
-the reason in Before you start, step 5.
+ID equals the badge validator's script hash, or step 5 found the policy to
+be the badge validator, tell the user not to sign, for the reason in Before
+you start, step 5.
+
+For `update_badge`, `collect_badge_utxos` and `pay_badges_to`, list the
+UTxOs the transaction spends and its collateral, and check that none of
+them is a UTxO a badge policy is waiting to mint from (Before you start,
+step 6). When one is, tell the user not to sign: it would end that policy
+for good.
 
 The summary shows what these bytes would do. It does not prove that the
 badge validator or the minting policy accepts them, or that every output
@@ -422,6 +454,8 @@ moves until the user signs and submits in their wallet.
   operator's records without their confirmation.
 - Do not suggest any transaction that spends `utxo_ref` other than the mint
   itself, including a send from the operator's wallet to split it.
+- Do not prepare `update_badge`, `collect_badge_utxos` or `pay_badges_to`
+  from a wallet holding a UTxO a badge policy is waiting to mint from.
 - Do not prepare `update_badge` or `collect_badge_utxos` for anyone but
   GitHoney's operator.
 - Do not prepare `mint_badge` when the deployment's badge policy is the
