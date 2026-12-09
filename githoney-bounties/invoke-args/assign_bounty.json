@@ -1,0 +1,11 @@
+{
+  "contributor": "addr_test1qp60dyzqsne33p894skelx8jszacj93842kypqdnnejtfrwknmt4p06vzvvs35jh0sgja5uepf72twx6tpryw4sxxsasuv0s62",
+  "vault": "addr_test1wr5nj776ygd7d7vwcw3f9fknj4axx0wzy67y3qu8dqtscys7w9q65",
+  "bounty_ref": "d35706591f2dcdeb0b87cce2fd076ebab05894f2db218b47886a6c9f5ffd54ea#0",
+  "contributor_payment_credential": "74f6904084f31884e5ac2d9f98f280bb891627aaac4081b39e64b48d",
+  "contributor_stake_credential": "d69ed750bf4c131908d2577c112ed3990a7ca5b8da5846475606343b",
+  "min_ada": 3000000,
+  "initial_funds": 13000000,
+  "since": 140633293,
+  "until": 140633953
+}
