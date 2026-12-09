@@ -25,8 +25,8 @@ The `GitHoney` wallet operates the badges: it funds mints, signs metadata update
 `mint_badge` is the protocol's documented operation:
 [`invoke-args/mint_badge.json`](invoke-args/mint_badge.json) is the argument shape used on preprod.
 GitHoney's badge minting policy is one-shot: made from one UTxO and a nonce, it accepts a mint only in a transaction that spends that UTxO, so a profile's `badge_policy_script` mints once, from the `utxo_ref` it was made from.
-Its values are a past snapshot: when you run it, bind `utxo_ref` to the unspent UTxO the profile's minting policy was made from, holding at least 5 ADA; check that the GitHoney wallet also holds a separate ADA-only UTxO of at least 20 ADA for collateral; set `registry` to the enterprise script address of the hash of `badges_script`; and pick a badge name no reference NFT at the badge validator already carries, under any policy.
-The preprod profile sets `badge_policy_script` to the badge spend validator, which rejects every mint: there `mint_badge` resolves but would be rejected on submission.
+Its values are a past snapshot: when you run it, bind `utxo_ref` to the unspent UTxO the profile's minting policy was made from, holding about 5 ADA; check that the GitHoney wallet also holds a separate ADA-only UTxO of at least 20 ADA for collateral; set `registry` to the enterprise script address of the script hash of `badges_script` (Blake2b-224 of its Plutus version byte followed by the script, as `cardano-cli` computes it); and pick a badge name no reference NFT at the badge validator already carries, under any policy.
+The preprod profile sets `badge_policy_script` to the badge spend validator, which rejects every mint and was made from no UTxO: there bind `utxo_ref` to any unspent ADA-only UTxO of the GitHoney wallet, and `mint_badge` resolves but would be rejected on submission.
 
 The consumption skill for AI assistants, [`SKILL.md`](SKILL.md), ships in the published artifact as its skill layer.
 

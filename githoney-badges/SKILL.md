@@ -10,9 +10,15 @@ dependencies:
   - id: wallet-utxos
     description: The UTxOs at the user's address, each with its full value, read from a chain explorer or the user's wallet, to check that the wallet holds the separate UTxOs the transaction needs.
     required_for: [mint_badge, update_badge, pay_badges_to, collect_badge_utxos]
-  - id: registry-address
-    description: The bech32 address of the deployment's badge validator, an enterprise script address whose payment part is the script hash of the deployment's badges_script, built for the deployment's network; an address read from a chain explorer is used only when its payment script hash equals that hash.
+  - id: badges-script-hash
+    description: The script hash of the deployment's badges_script, a Blake2b-224 hash over the script's Plutus version byte and its bytes, which the assistant computes itself when it can run a hash function; otherwise GitHoney's operator gives the badge validator's address from their own deployment records.
     required_for: [mint_badge, update_badge, collect_badge_utxos]
+  - id: registry-address
+    description: The bech32 address of the deployment's badge validator, an enterprise script address with no stake part whose payment part is the script hash of the deployment's badges_script, built for the deployment's network; an address read from a chain explorer is used only when its payment script hash equals that hash and it has no stake part.
+    required_for: [mint_badge, update_badge, collect_badge_utxos]
+  - id: registry-utxos
+    description: The UTxOs at the badge validator's script hash, with the asset names each holds, read from a chain explorer, to check that no badge of the same name exists before a mint.
+    required_for: [mint_badge]
   - id: funding-utxo
     description: The current value of the UTxO the operator names as utxo_ref, and whether it is unspent, read from the operator's wallet or a chain explorer.
     required_for: [mint_badge]
@@ -71,14 +77,27 @@ You prepare an unsigned transaction. Nothing is signed or submitted.
    Otherwise tell the user that GitHoney performs this step and stop.
 4. Work out the badge validator's address from the deployment (dependency
    `registry-address`) before preparing `mint_badge`, `update_badge` or
-   `collect_badge_utxos`. Its script hash is the Blake2b-224 hash of one
-   byte holding `badges_script_version` (1, 2 or 3) followed by the
-   `badges_script` bytes exactly as the deployment supplies them. The
-   address is the enterprise script address of that hash, with no staking
-   part, on the deployment's network. Never take the address from an
-   explorer or a past transaction unless its payment script hash equals
-   that hash: a badge validator made for another settings deployment has a
-   different address, and what is sent there cannot be recovered.
+   `collect_badge_utxos`:
+   - Its script hash (dependency `badges-script-hash`) is the Blake2b-224
+     hash of one byte holding `badges_script_version` (1, 2 or 3) followed
+     by the `badges_script` bytes exactly as the deployment supplies them.
+   - The address is the enterprise script address of that hash, with no
+     stake part, on the deployment's network.
+   - Never take the address from an explorer or a past transaction unless
+     its payment script hash equals that hash and it has no stake part: a
+     badge validator made for another settings deployment has a different
+     address, and what is sent there cannot be recovered.
+   - When you cannot compute the hash, ask GitHoney's operator for the badge
+     validator's address from their own deployment records, for this
+     settings deployment. Read it on a chain explorer: use it only when it
+     is on the deployment's network, its payment part is a script and it
+     has no stake part. Tell the operator that you could not check it
+     against `badges_script` and that a wrong address loses the badge's
+     metadata, and prepare only when they confirm it.
+   - The address `Registry` is paid to must be that enterprise address. A
+     UTxO to spend only needs its payment script hash to equal the badge
+     validator's script hash, the payment part of that address: one with a
+     stake part is still spendable by the badge validator.
 5. Prepare `mint_badge` only when the deployment's minting policy can
    accept it:
    - When the deployment's `badge_policy_id` equals the badge validator's
@@ -91,6 +110,10 @@ You prepare an unsigned transaction. Nothing is signed or submitted.
      spent the policy can never mint again. When the operator cannot name
      that UTxO, or it is already spent, stop and say the mint would be
      rejected.
+   - Until the mint, `utxo_ref` must stay unspent. Never suggest a
+     transaction that spends it other than the mint itself, and tell the
+     operator not to send anything from that wallet before the mint: a
+     wallet picks its own inputs and may spend it.
 6. Prepare `pay_badges_to` only when the user's own wallet holds the badge
    token (dependency `badge-token`). The badge-token wallet is the sender;
    nobody else can send its tokens.
@@ -107,10 +130,20 @@ You prepare an unsigned transaction. Nothing is signed or submitted.
    - `pay_badges_to`: a UTxO holding the badge token, and a different UTxO
      of at least 3 ADA for the fee and both outputs' minimum ADA.
 
-   When the wallet lacks them, say: "Your wallet needs separate UTxOs for
-   this transaction: <what is missing>. Send some ADA from your wallet to
-   your own address to split it, then ask me again." Do not prepare it until
-   then.
+   When the wallet lacks them, do not prepare it until it holds them, and
+   say what is missing:
+   - For `mint_badge`, never suggest a send from the operator's wallet: it
+     could spend `utxo_ref` (step 5). Say: "Your wallet needs a separate
+     ADA-only UTxO of at least 20 ADA for collateral, apart from the UTxO
+     the badge policy was made from. Send 20 ADA to this wallet from another
+     wallet or account, send nothing from this wallet before the mint, then
+     ask me again."
+   - For the other transactions, say: "Your wallet needs separate UTxOs for
+     this transaction: <what is missing>. Send some ADA from your wallet to
+     your own address to split it, then ask me again." When the operator's
+     wallet also holds the UTxO a badge policy waiting to mint was made
+     from, ask instead for the missing ADA to be sent in from another
+     wallet or account, and nothing to be sent from this one.
 8. The consumer states which network the deployment is on. Check every
    address the user gives against that network. When an address belongs to
    another network, stop and say so; never switch networks on your own.
@@ -175,10 +208,15 @@ either; work it out from `badges_script` (Before you start, step 4).
   network; never assume it is the user's.
 - `utxo_ref`: the UTxO of the operator's wallet that funds the mint and that
   the deployment's minting policy was made from (Before you start, step 5).
-  Ask the operator for it; never pick one yourself. Read its value
-  (dependency `funding-utxo`): it must be unspent and hold enough ADA for
-  both outputs' minimum ADA and the network fee, at least 5 ADA
-  (5,000,000 lovelace). When it holds less, say so and stop.
+  Ask the operator for it; never pick one yourself, and never suggest
+  spending it any other way (Before you start, step 5). Read its value
+  (dependency `funding-utxo`): it must be unspent and pay both outputs'
+  minimum ADA, the change's minimum ADA and the network fee, about 5 ADA
+  (5,000,000 lovelace) with short metadata. When it holds less, tell the
+  operator it may not cover the mint and prepare it anyway: either the
+  preparation fails, or the ledger refuses the transaction before any
+  script runs, and neither spends anything. Do not stop on the figure
+  alone, since this UTxO cannot be replaced.
 - `name`, `logo`, `description`: the fixed metadata keys in hex (Units).
 - `name_value`: the badge's display name. Ask the operator; encode it as hex.
 - `logo_value`: a link to the badge's image, as the operator gives it,
@@ -192,10 +230,10 @@ either; work it out from `badges_script` (Before you start, step 4).
 - `m_version`: `1` unless the operator names another version.
 
 Check that no UTxO at the badge validator already holds a reference NFT
-with the same asset name, under any policy: GitHoney issues each badge under
-its own policy and finds a badge by its name. When one does, tell the
-operator that a badge of that name exists and prepare the mint only when
-they confirm they want a second one.
+with the same asset name, under any policy (dependency `registry-utxos`):
+GitHoney issues each badge under its own policy and finds a badge by its
+name. When one does, tell the operator that a badge of that name exists and
+prepare the mint only when they confirm they want a second one.
 
 ### `update_badge`
 
@@ -203,10 +241,11 @@ they confirm they want a second one.
   It signs, supplies the collateral and pays the network fee from a
   separate UTxO of at least 2 ADA of its own.
 - `Registry`: the badge validator's address (dependency `registry-address`).
-  The badge UTxO being updated (dependency `badge-state`) must sit at that
-  address; when it does not, stop and say this deployment's validator does
-  not hold that badge. The reference NFT is paid back there; any other
-  address takes it away from the validator.
+  The payment script hash of the badge UTxO being updated (dependency
+  `badge-state`) must equal the badge validator's; when it does not, stop
+  and say this deployment's validator does not hold that badge. The
+  reference NFT is paid back to the enterprise address; any other address
+  takes it away from the validator.
 - `badge_utxo_ref`: the badge's current UTxO at the badge validator
   (dependency `badge-state`). It must hold the badge's reference NFT and an
   inline badge datum.
@@ -218,11 +257,18 @@ they confirm they want a second one.
   another.
 
 The whole value of the badge UTxO goes back to `Registry`: the reference NFT
-and its ADA stay together, and this transaction cannot add ADA to it. When
-the new values are longer in total, in bytes, than the current ones, the
-recreated output may fall below its minimum ADA (Units) and the ledger would
-reject the transaction. Tell the operator, and prepare it only with values
-no longer in total than the current ones.
+and its ADA stay together, and this transaction cannot add ADA to it. A
+badge UTxO usually holds exactly its minimum ADA, so a recreated output even
+one byte larger falls below its minimum (Units) and the ledger would reject
+the transaction. Prepare it only when:
+- each new value is no longer, in bytes, than the value it replaces; a
+  longer value in one field is not balanced by a shorter one in another,
+  because the encoding of a value grows a byte at certain lengths;
+- the new `m_version` is no larger than the current one, or both are 23 or
+  less.
+
+When the operator wants a longer value, tell them this transaction cannot
+fund it.
 
 Changing `name_value` does not change the badge's asset name, and GitHoney
 finds a badge by an asset name equal to its name. Tell the operator that a
@@ -260,9 +306,10 @@ least 3 ADA (Before you start, step 7).
   It signs, supplies the collateral, pays the network fee from a separate
   UTxO and receives the collected UTxO's whole value.
 - `utxo_to_collect`: the UTxO at the badge validator to reclaim (dependency
-  `badge-state`). Agree on it with the operator. It must sit at the badge
-  validator's address (dependency `registry-address`); when it does not,
-  stop and say this deployment's validator cannot release it.
+  `badge-state`). Agree on it with the operator. Its payment script hash
+  must equal the badge validator's (dependency `registry-address`); a stake
+  part does not matter. When it does not, stop and say this deployment's
+  validator cannot release it.
 
 When that UTxO holds a badge's reference NFT, tell the operator before
 preparing that the badge's metadata leaves the validator with it: wallets
@@ -282,15 +329,29 @@ still want it.
   say: "I can't see the UTxOs in your wallet, so I can't check that it holds
   the separate UTxOs this transaction needs. If it doesn't, the preparation
   will fail without spending anything." Then prepare it.
-- `registry-address`: compute it from the deployment's `badges_script` as
-  Before you start, step 4 says, or read an address from a chain explorer
-  and check that its payment script hash equals the hash of `badges_script`.
-  When you can do neither, say: "I can't work out the badge validator's
-  address for this deployment, so I can't prepare this transaction without
-  guessing where the badge's metadata goes."
+- `badges-script-hash`: compute it when you can run a hash function, as
+  Before you start, step 4 says. When you cannot, say: "I can't compute the
+  badge validator's script hash here. Please give me the badge validator's
+  address for this settings deployment from GitHoney's deployment records.
+  I'll check its network and form, but not that it matches the deployed
+  script, so a wrong address would lose the badge's metadata." Use the
+  address only as step 4 says, on the operator's confirmation.
+- `registry-address`: build it from the script hash, or read an address
+  from a chain explorer and check that its payment script hash equals that
+  hash and that it has no stake part. When you have neither the hash nor an
+  address from the operator's records, say: "I can't work out the badge
+  validator's address for this deployment, so I can't prepare this
+  transaction without guessing where the badge's metadata goes."
+- `registry-utxos`: list the UTxOs at the badge validator's script hash on
+  a chain explorer, with the asset names they hold. When they cannot be
+  read, say: "I can't list the badges already at the badge validator, so I
+  can't check that no badge with this name exists. GitHoney finds a badge
+  by its name, so a second one would be mixed up with the first. Do you
+  still want me to prepare this mint?" Prepare it only when the operator
+  says yes.
 - `funding-utxo`: read the UTxO the operator names from their wallet or a
   chain explorer. When it cannot be read, say: "I can't read the UTxO you
-  named, so I can't check that it is unspent and holds at least 5 ADA
+  named, so I can't check that it is unspent and holds about 5 ADA
   (5,000,000 lovelace) for this mint. Tell me its value from your wallet."
 - `settings-datum`: read the settings UTxO the deployment names on a chain
   explorer and decode its datum. When it cannot be read, say: "I can't read
@@ -356,14 +417,17 @@ moves until the user signs and submits in their wallet.
 - Do not say a transaction is complete, signed or submitted; you prepared an
   unsigned transaction.
 - Do not choose a network silently. When the network is unclear, ask.
-- Do not use a badge validator address that does not carry the script hash
-  of the deployment's `badges_script`.
+- Do not pay `Registry` to any address but the enterprise address of the
+  badge validator's script hash, and do not use an address from the
+  operator's records without their confirmation.
+- Do not suggest any transaction that spends `utxo_ref` other than the mint
+  itself, including a send from the operator's wallet to split it.
 - Do not prepare `update_badge` or `collect_badge_utxos` for anyone but
   GitHoney's operator.
 - Do not prepare `mint_badge` when the deployment's badge policy is the
   badge validator, or pick its `utxo_ref` yourself.
 - Do not drop or rewrite metadata the operator did not ask to change in an
-  `update_badge`, or lengthen it beyond what the badge UTxO's ADA covers.
+  `update_badge`, or make any value longer than the one it replaces.
 - Do not award a badge to someone who already holds it without the user's
   confirmation.
 - Do not collect a UTxO holding a badge's reference NFT before telling the
