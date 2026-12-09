@@ -1,10 +1,11 @@
 [protocol]
 name = "githoney-badges"
 scope = "open-tx3"
-version = "0.1.0"
+version = "0.1.1"
 description = "CIP-68 contributor and maintainer badges for GitHoney on Cardano: mint, update metadata, transfer, and reclaim"
 main = "main.tx3"
 readme = "README.md"
+skill = "SKILL.md"
 logo = "logo.png"
 repository = "https://github.com/open-tx3/githoney-protocols"
 
