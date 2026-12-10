@@ -1,0 +1,16 @@
+{
+  "githoney": "addr_test1qqzq2j55hh2ml3h08skfgg04lhh7n7epv2ycn90ntr6ys7zrxalmeg3lyamyahkfwdv6fylkyxj0stj8xpplusva7w7s40czuq",
+  "registry": "addr_test1wrepgtjmw5wdhq6w6ad9y905wavaphwr0ymmqxjvh9ch3sgh9pnm3",
+  "distributor": "addr_test1qp60dyzqsne33p894skelx8jszacj93842kypqdnnejtfrwknmt4p06vzvvs35jh0sgja5uepf72twx6tpryw4sxxsasuv0s62",
+  "utxo_ref": "993cb82c59196ee31be2c84128bb810c88659e37caacb99b39ce57ee618ba3b8#0",
+  "name": "6e616d65",
+  "name_value": "4578707265737320506f6c6c696e61746f72",
+  "logo": "6c6f676f",
+  "logo_value": "68747470733a2f2f676974686f6e65792e696f2f6173736574732f6261646765732f736d616c6c2f657870726573732d706f6c6c696e61746f725f3430302e77656270",
+  "description": "6465736372697074696f6e",
+  "description_value": "4561726e656420666f7220636f6d706c6574696e67206120626f756e74792077697468696e20323420686f757273206f6620636c61696d696e672069742e",
+  "ref_nft_asset_name": "000643b04578707265737320506f6c6c696e61746f72",
+  "ft_badge_name": "0014df104578707265737320506f6c6c696e61746f72",
+  "ft_badge_amount": 5,
+  "m_version": 1
+}
